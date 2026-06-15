@@ -2,43 +2,75 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreCategoryRequest;
+use App\Http\Requests\UpdateCategoryRequest;
+use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use Illuminate\Http\Request;
 
 class CategoryController extends Controller
 {
-    public function index()
+    /**
+     * Display a listing of the resource.
+     */
+    public function index(Request $request)
     {
-        return Category::all();
+        $query = Category::withCount('products');
+
+        if ($search = $request->query('search')) {
+            $query->where('name', 'like', "%{$search}%");
+        }
+
+        $categories = $query->orderBy('name')->get();
+
+        return CategoryResource::collection($categories);
     }
 
-    public function store(Request $request)
+    /**
+     * Store a newly created resource in storage.
+     */
+    public function store(StoreCategoryRequest $request)
     {
-        $request->validate([
-            'name' => 'required'
-        ]);
+        $category = Category::create($request->validated());
 
-        return Category::create($request->all());
+        return (new CategoryResource($category))
+            ->response()
+            ->setStatusCode(201);
     }
 
+    /**
+     * Display the specified resource.
+     */
     public function show(Category $category)
     {
-        return $category;
+        return new CategoryResource($category->loadCount('products'));
     }
 
-    public function update(Request $request, Category $category)
+    /**
+     * Update the specified resource in storage.
+     */
+    public function update(UpdateCategoryRequest $request, Category $category)
     {
-        $category->update($request->all());
+        $category->update($request->validated());
 
-        return $category;
+        return new CategoryResource($category);
     }
 
+    /**
+     * Remove the specified resource from storage.
+     */
     public function destroy(Category $category)
     {
+        if ($category->products()->exists()) {
+            return response()->json([
+                'message' => 'Cannot delete category with existing products.',
+            ], 422);
+        }
+
         $category->delete();
 
         return response()->json([
-            'message' => 'Category deleted'
+            'message' => 'Category deleted successfully.',
         ]);
     }
 }
